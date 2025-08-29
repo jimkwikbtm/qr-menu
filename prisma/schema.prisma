@@ -1,0 +1,239 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  DEVELOPER
+  RESTAURANT_OWNER
+  MANAGER
+  BRANCH_MANAGER
+  CHEF
+  WAITER
+  STAFF
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+}
+
+enum MenuItemStatus {
+  AVAILABLE
+  UNAVAILABLE
+  OUT_OF_STOCK
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String
+  role      UserRole
+  phone     String?
+  avatar    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  restaurantChain RestaurantChain? @relation("RestaurantChainOwner")
+  managedBranches Branch[]        @relation("BranchManager")
+  staffBranches   StaffBranch[]
+  waiterOrders    Order[]         @relation("OrderWaiter")
+  chefOrderItems  OrderItem[]     @relation("OrderItemChef")
+
+  @@map("users")
+}
+
+model RestaurantChain {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  logo        String?
+  address     String?
+  phone       String?
+  email       String?
+  website     String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  ownerId String   @unique
+  owner   User     @relation("RestaurantChainOwner", fields: [ownerId], references: [id])
+  
+  branches Branch[]
+
+  @@map("restaurant_chains")
+}
+
+model Branch {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  address     String
+  phone       String?
+  email       String?
+  logo        String?
+  isActive    Boolean  @default(true)
+  openingTime String?
+  closingTime String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  chainId   String
+  chain     RestaurantChain @relation(fields: [chainId], references: [id], onDelete: Cascade)
+  managerId String?
+  manager   User?           @relation("BranchManager", fields: [managerId], references: [id])
+  
+  staffBranches StaffBranch[]
+  tables        Table[]
+  menuCategories MenuCategory[]
+  orders        Order[]
+
+  @@map("branches")
+}
+
+model StaffBranch {
+  id        String   @id @default(cuid())
+  joinedAt  DateTime @default(now())
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, branchId])
+  @@map("staff_branches")
+}
+
+model Table {
+  id          String   @id @default(cuid())
+  number      Int
+  capacity    Int
+  qrCode      String   @unique
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  
+  orders   Order[]
+
+  @@unique([branchId, number])
+  @@map("tables")
+}
+
+model MenuCategory {
+  id        String   @id @default(cuid())
+  name      String
+  displayOrder Int    @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  branchId String
+  branch   Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  
+  items    MenuItem[]
+
+  @@unique([branchId, name])
+  @@map("menu_categories")
+}
+
+model MenuItem {
+  id          String         @id @default(cuid())
+  name        String
+  description String?
+  price       Float
+  image       String?
+  status      MenuItemStatus @default(AVAILABLE)
+  isVeg       Boolean        @default(false)
+  isSpicy     Boolean        @default(false)
+  displayOrder Int          @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  // Relations
+  categoryId String
+  category   MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  
+  orderItems OrderItem[]
+
+  @@map("menu_items")
+}
+
+model Order {
+  id            String       @id @default(cuid())
+  orderNumber   String       @unique
+  status        OrderStatus  @default(PENDING)
+  paymentStatus PaymentStatus @default(PENDING)
+  subtotal      Float
+  tax           Float        @default(0)
+  discount      Float        @default(0)
+  total         Float
+  notes         String?
+  customerName  String?
+  customerPhone String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  // Relations
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  tableId  String?
+  table    Table?  @relation(fields: [tableId], references: [id])
+  
+  waiterId String?
+  waiter   User?   @relation("OrderWaiter", fields: [waiterId], references: [id])
+  
+  items    OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  quantity  Int
+  price     Float
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      MenuItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  
+  chefId    String?
+  chef      User?    @relation("OrderItemChef", fields: [chefId], references: [id])
+
+  @@map("order_items")
+}
